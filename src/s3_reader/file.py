@@ -132,7 +132,8 @@ class File:
                     max_attempts=self.max_attempts,
                     use_device_code=self.use_device_code,
                 ).resource('s3')
-                bucket = s3.Bucket(bucket_name)
+                # boto3 resources define their attributes at runtime.
+                bucket = s3.Bucket(bucket_name)  # ty: ignore[missing-attribute]
                 bucket.download_file(key, self.path)
                 break
             except (CredentialRetrievalError, ClientError) as e:

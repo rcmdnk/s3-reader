@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -8,10 +9,10 @@ from s3_reader import __version__
 
 
 def test_version() -> None:
-    try:
+    if sys.version_info >= (3, 11):
         import tomllib
-    except ModuleNotFoundError:
-        import tomli as tomllib
+    else:
+        import tomli as tomllib  # ty: ignore[import-not-found]
 
     with Path(Path(__file__).parents[1] / 'pyproject.toml').open('rb') as f:
         version = tomllib.load(f)['project']['version']

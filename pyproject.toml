@@ -15,13 +15,13 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "tomli >= 2.0.1; python_version < '3.11'",
+    "tomli >= 2.4.0; python_version < '3.11'",
     "pytest >= 8.0.0",
-    "pytest-cov >= 6.0.0",
-    "pytest-xdist >= 3.3.1",
-    "pytest-benchmark >= 5.0.0",
-    "pyproject-pre-commit[ruff] >= 0.3.5",
-    "gitpython >= 3.1.41",
+    "pytest-cov >= 7.0.0",
+    "pytest-xdist >= 3.8.0",
+    "pytest-benchmark >= 5.2.3",
+    "gitpython >= 3.1.46",
+    "pyproject-pre-commit >= 0.6.1",
 ]
 
 [project.urls]
@@ -31,8 +31,11 @@ Homepage = "https://github.com/rcmdnk/s3-reader"
 Issue = "https://github.com/rcmdnk/s3-reader/issues"
 
 [build-system]
-requires = ["uv_build>=0.13.5,<0.14.0"]
+requires = ["uv_build>=0.13.6,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv]
+exclude-newer = "1 week"
 
 [tool.pytest.ini_options]
 addopts = "-n auto"
@@ -57,6 +60,7 @@ ignore = [
     "FBT003", # Boolean positional value in function call
     "TID252", # Prefer absolute imports over relative imports from parent modules
     "PLC0415", # `import` should be at the top-level of a file
+    "CPY001", # Missing copyright notice at top of file
 ]
 
 [tool.ruff.lint.per-file-ignores]
