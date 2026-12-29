@@ -42,6 +42,19 @@ consequently, the temporary file is also deleted.
 If path refers to a local file instead of an S3 file, File simply copies the
 path, and you can use the File object in the same manner.
 
+For files that fit in memory, pass `in_memory=True` to read the contents as
+bytes without creating a temporary file. This works with S3, HTTP(S), and
+local files.
+
+```python
+file = File('s3://my-bucket/data.csv', in_memory=True)
+contents = file.data
+```
+
+In this mode, `file.path` still points to the source. Calling `file.cleanup()`
+sets `file.data` back to `None`. With the default settings, `file.data` is
+always `None`.
+
 You can pass following parameters to `File` constructor to setup AWS credential:
 
 ```
