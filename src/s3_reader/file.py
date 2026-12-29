@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import tempfile
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 
 
@@ -42,6 +43,9 @@ class File:
         Default is 10.
     use_device_code : bool
         Whether to use device code flow for SSO login. Default is False.
+    in_memory : bool
+        Read the entire file into `data` as bytes without creating a temporary
+        file. The path stays at the source location. Default is False.
 
     """
 
@@ -58,6 +62,7 @@ class File:
     max_attempts: int = 10
     max_trials: int = 10
     use_device_code: bool = False
+    in_memory: bool = False
 
     def __post_init__(self) -> None:
         self.log = logging.getLogger(__name__)
@@ -72,16 +77,25 @@ class File:
         if self.file_name is None:
             self.file_name = Path(self.path).name
         self.temp_dir: tempfile.TemporaryDirectory[str] | None = None
+        self.data: bytes | None = None
         self.path = str(self.path)
         if self.path.startswith('s3:'):
             self.download_s3_file()
         elif self.path.startswith('http:') or self.path.startswith('https:'):
             self.download_http_file()
+        elif self.in_memory:
+            self.data = Path(self.path).read_bytes()
 
     def cleanup(self) -> None:
+        self.data = None
         if self.temp_dir is not None:
             self.temp_dir.cleanup()
             self.temp_dir = None
+
+    def _prepare_download(self) -> None:
+        if not self.in_memory:
+            self.temp_dir = tempfile.TemporaryDirectory()
+            self.path = f'{self.temp_dir.name}/{self.file_name}'
 
     @staticmethod
     def fix_path(path: str | Path) -> str:
@@ -90,7 +104,7 @@ class File:
         # remove double slash during the path (other than starting of s3://)
         if ':/' in str(path):
             pathes = str(path).split(':/')
-            return f'{pathes[0]}:/{Path(pathes[1])}'
+            return f'{pathes[0]}:/{Path(pathes[1]).as_posix()}'
         return str(Path(path))
 
     @staticmethod
@@ -113,8 +127,7 @@ class File:
         state = random.getstate()
 
         bucket_name, key = self.extract_s3_info(self.orig_path)
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.path = f'{self.temp_dir.name}/{self.file_name}'
+        self._prepare_download()
 
         err = None
         trials = 0
@@ -134,7 +147,12 @@ class File:
                 ).resource('s3')
                 # boto3 resources define their attributes at runtime.
                 bucket = s3.Bucket(bucket_name)  # ty: ignore[missing-attribute]
-                bucket.download_file(key, self.path)
+                if self.in_memory:
+                    with BytesIO() as buffer:
+                        bucket.download_fileobj(key, buffer)
+                        self.data = buffer.getvalue()
+                else:
+                    bucket.download_file(key, self.path)
                 break
             except (CredentialRetrievalError, ClientError) as e:
                 err = e
@@ -157,14 +175,12 @@ class File:
     def download_http_file(self) -> None:
         import urllib.request
 
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.path = f'{self.temp_dir.name}/{self.file_name}'
-
         if not self.orig_path.startswith(('http:', 'https:')):
             msg = f'The path should start with http: or https:. (path={self.orig_path})'
             raise ValueError(msg)
-        with (
-            urllib.request.urlopen(self.orig_path) as orig_file,  # noqa: S310
-            Path(self.path).open('wb') as dest_file,
-        ):
-            dest_file.write(orig_file.read())
+        self._prepare_download()
+        with urllib.request.urlopen(self.orig_path) as orig_file:  # noqa: S310
+            if self.in_memory:
+                self.data = orig_file.read()
+            else:
+                Path(self.path).write_bytes(orig_file.read())
